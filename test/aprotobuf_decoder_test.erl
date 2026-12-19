@@ -984,6 +984,43 @@ decode_repeated_int32_packed_test() ->
         aprotobuf_decoder:parse(<<16#0A, 16#01, 16#01>>, DecoderSchema)
     ).
 
+modes_schema() ->
+    #{modes => {1, {repeated, {enum, #{'OFF' => 0, 'COOL' => 2, 'HEAT' => 3}}}}}.
+
+decode_repeated_enum_packed_test() ->
+    DecoderSchema = aprotobuf_decoder:transform_schema(modes_schema()),
+    %% Field 1, wire type 2, 5 bytes: 3, 0, 2 and 300 (AC 02), which has no
+    %% label and stays an integer, as for a single enum.
+    ?assertEqual(
+        #{modes => ['HEAT', 'OFF', 'COOL', 300]},
+        aprotobuf_decoder:parse(<<16#0A, 16#05, 16#03, 16#00, 16#02, 16#AC, 16#02>>, DecoderSchema)
+    ).
+
+decode_repeated_enum_unpacked_test() ->
+    DecoderSchema = aprotobuf_decoder:transform_schema(modes_schema()),
+    %% Field 1, wire type 0, once per element.
+    ?assertEqual(
+        #{modes => ['HEAT', 'OFF', 'COOL']},
+        aprotobuf_decoder:parse(<<16#08, 16#03, 16#08, 16#00, 16#08, 16#02>>, DecoderSchema)
+    ).
+
+decode_repeated_enum_packed_and_unpacked_test() ->
+    DecoderSchema = aprotobuf_decoder:transform_schema(modes_schema()),
+    %% Parsers must accept both forms, in any mix, and keep the order.
+    ?assertEqual(
+        #{modes => ['COOL', 'HEAT', 'OFF']},
+        aprotobuf_decoder:parse(<<16#08, 16#02, 16#0A, 16#02, 16#03, 16#00>>, DecoderSchema)
+    ).
+
+decode_repeated_enum_encoder_round_trip_test() ->
+    Schema = modes_schema(),
+    Modes = ['OFF', 'HEAT', 'COOL', 'HEAT'],
+    Wire = iolist_to_binary(aprotobuf_encoder:encode(#{modes => Modes}, Schema)),
+    ?assertEqual(
+        #{modes => Modes},
+        aprotobuf_decoder:parse(Wire, aprotobuf_decoder:transform_schema(Schema))
+    ).
+
 decode_mixed_with_empty_repeated_test() ->
     Schema = #{
         a => {1, int32},

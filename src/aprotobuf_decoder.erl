@@ -46,6 +46,13 @@ decode_schema({K, {FieldNum, {repeated, ElemType}}, I}, Acc) when
     is_atom(ElemType) and is_integer(FieldNum) and (FieldNum >= 0)
 ->
     decode_schema(maps:next(I), Acc#{FieldNum => {K, {repeated, ElemType}}});
+decode_schema({K, {FieldNum, {repeated, {enum, LabelsToInts}}}, I}, Acc) when
+    is_map(LabelsToInts) and is_integer(FieldNum) and (FieldNum >= 0)
+->
+    decode_schema(
+        maps:next(I),
+        Acc#{FieldNum => {K, {repeated, {enum, transform_enum_map(LabelsToInts)}}}}
+    );
 decode_schema({K, {FieldNum, {repeated, {ref, Name}}}, I}, Acc) when
     is_atom(Name) and is_integer(FieldNum) and (FieldNum >= 0)
 ->
@@ -168,6 +175,7 @@ is_packable(fixed64) -> true;
 is_packable(sfixed64) -> true;
 is_packable(float) -> true;
 is_packable(double) -> true;
+is_packable({enum, _IntToLabels}) -> true;
 is_packable(_) -> false.
 
 parse_varint(<<0:1, IntValue:7, Rest/binary>>, IntAcc, Bytes, Next, Schema, Registry, Acc) when
@@ -265,6 +273,9 @@ parse_packed(Bin, ElemType, Registry, Acc) when
     ElemType =:= sint64;
     ElemType =:= bool
 ->
+    {V, Rest} = parse_packed_varint(Bin, 0, 0),
+    parse_packed(Rest, ElemType, Registry, [cast(V, ElemType, Registry) | Acc]);
+parse_packed(Bin, {enum, _IntToLabels} = ElemType, Registry, Acc) ->
     {V, Rest} = parse_packed_varint(Bin, 0, 0),
     parse_packed(Rest, ElemType, Registry, [cast(V, ElemType, Registry) | Acc]);
 parse_packed(<<B:4/binary, Rest/binary>>, ElemType, Registry, Acc) when
